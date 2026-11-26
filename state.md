@@ -1,10 +1,21 @@
-# Colab Runtime State
+# Live Colab Runtime State
 
-- Status: Running
-- Python: 3.13.18
-- Cell count: 23
+Updated automatically from the Colab runtime.
 
-## Connection Test
-
-- Message: Hello ChatGPT
-- Test value: 42
+```json
+{
+  "status": "Running",
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "cwd": "/content",
+  "timestamp": "2026-11-26 08:40:57",
+  "executed_cell_count": 25,
+  "recent_code": [
+    "import subprocess\nimport requests\n\nprint(\"=== CLOUDFLARED PROCESS ===\")\nsubprocess.run([\"bash\", \"-lc\", \"ps aux | grep '[c]loudflared'\"])\n\nprint(\"\\n=== TUNNEL METRICS ===\")\ntry:\n    r = requests.get(\"http://127.0.0.1:20245/metrics\", timeout=5)\n    print(\"HTTP:\", r.status_code)\n    print(r.text[:3000])\nexcept Exception as e:\n    print(\"Metrics unavailable:\", e)\n\nprint(\"\\n=== LOCAL API ===\")\ntry:\n    r = requests.get(\"http://127.0.0.1:8000/status\", timeout=5)\n    print(\"HTTP:\", r.status_code)\n    print(r.json())\nexcept Exception as e:\n    print(\"API unavailable:\", e)",
+    "import subprocess\nimport time\nimport os\n\nlog_path = \"/content/cloudflared.log\"\n\nlog_file = open(log_path, \"w\")\n\ntunnel_process = subprocess.Popen(\n    [\n        \"/content/cloudflared\",\n        \"tunnel\",\n        \"--no-autoupdate\",\n        \"--loglevel\", \"info\",\n        \"--protocol\", \"http2\",\n        \"--url\", \"http://127.0.0.1:8000\"\n    ],\n    stdout=log_file,\n    stderr=subprocess.STDOUT,\n    start_new_session=True\n)\n\nprint(\"Tunnel PID:\", tunnel_process.pid)\n\ntime.sleep(8)\n\nwith open(log_path, \"r\") as f:\n    logs = f.read()\n\nprint(logs[-5000:])",
+    "import requests\n\nBASE_URL = \"https://burn-texas-unsubscribe-musical.trycloudflare.com\"\n\nfor endpoint in [\"/\", \"/status\", \"/docs\", \"/code\", \"/outputs\"]:\n    try:\n        r = requests.get(BASE_URL + endpoint, timeout=30)\n        print(f\"\\n{'='*40}\")\n        print(endpoint, \"->\", r.status_code)\n        print(r.text[:500])\n    except Exception as e:\n        print(endpoint, \"ERROR:\", e)",
+    "\nfrom google.colab import userdata\nimport requests\nimport base64\nimport json\nimport os\nimport sys\nimport time\n\n# Đọc GitHub token từ Colab Secrets\nTOKEN = userdata.get(\"GITHUB_TOKEN\")\n\nOWNER = \"tulinhtran222-png\"\nREPO = \"colab-bridge\"\nFILE_PATH = \"state.md\"\n\nAPI_URL = f\"https://api.github.com/repos/{OWNER}/{REPO}/contents/{FILE_PATH}\"\n\n# Snapshot runtime\nstate = {\n    \"status\": \"Running\",\n    \"python\": sys.version,\n    \"cwd\": os.getcwd(),\n    \"timestamp\": time.strftime(\"%Y-%m-%d %H:%M:%S\"),\n    \"variables\": {\n        \"test_value\": 42,\n        \"message\": \"Hello ChatGPT\"\n    }\n}\n\ncontent = \"# Colab Runtime State\\n\\n\"\ncontent += \"```json\\n\"\ncontent += json.dumps(state, indent=2, ensure_ascii=False)\ncontent += \"\\n```\\n\"\n\nencoded_content = base64.b64encode(content.encode()).decode()\n\nheaders = {\n    \"Authorization\": f\"Bearer {TOKEN}\",\n    \"Accept\": \"application/vnd.github+json\"\n}\n\n# Kiểm tra file hiện tại để lấy SHA nếu đã tồn tại\nr = requests.get(API_URL, headers=headers)\n\nif r.status_code == 200:\n    sha = r.json()[\"sha\"]\nelif r.status_code == 404:\n    sha = None\nelse:\n    raise Exception(f\"GitHub GET error: {r.status_code} - {r.text}\")\n\npayload = {\n    \"message\": \"Update Colab runtime state\",\n    \"content\": encoded_content\n}\n\nif sha:\n    payload[\"sha\"] = sha\n\n# Ghi lên GitHub\nresult = requests.put(API_URL, headers=headers, json=payload)\n\nprint(\"HTTP:\", result.status_code)\nprint(\"Success:\", result.status_code in (200, 201))\nif result.status_code not in (200, 201):\n    print(result.text)\nelse:\n    print(\"Updated:\", result.json()[\"content\"][\"html_url\"])",
+    "from google.colab import userdata\nimport requests\n\nTOKEN = userdata.get(\"GITHUB_TOKEN\")\n\nheaders = {\n    \"Authorization\": f\"Bearer {TOKEN}\",\n    \"Accept\": \"application/vnd.github+json\",\n    \"X-GitHub-Api-Version\": \"2022-11-28\"\n}\n\nurl = \"https://api.github.com/repos/tulinhtran222-png/colab-bridge\"\n\nr = requests.get(url, headers=headers)\n\nprint(\"HTTP:\", r.status_code)\nprint(\"Authenticated:\", r.status_code == 200)\n\nif r.status_code == 200:\n    data = r.json()\n    print(\"Repo:\", data[\"full_name\"])\n    print(\"Private:\", data[\"private\"])\nelse:\n    print(\"Error:\", r.text)"
+  ],
+  "latest_output": null
+}
+```

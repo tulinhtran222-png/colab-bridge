@@ -1,23 +1,43 @@
 # Latest Colab Cell
 
-- Updated: 2026-11-29T08:03:05.184084+00:00
+- Updated: 2026-11-29T08:04:24.960966+00:00
 - Status: OK
 
 ## Code
 
 ```python
-import torch
+import sys
+import io
+import json
+from IPython import get_ipython
 
-print("CUDA available:", torch.cuda.is_available())
+ip = get_ipython()
 
-if torch.cuda.is_available():
-    print("GPU:", torch.cuda.get_device_name(0))
-    print("VRAM allocated:", torch.cuda.memory_allocated() / 1024**3, "GB")
-    print("VRAM reserved:", torch.cuda.memory_reserved() / 1024**3, "GB")
-    print("VRAM total:", torch.cuda.get_device_properties(0).total_memory / 1024**3, "GB")
+print("=== IPYTHON STATUS ===")
+print("IPython:", type(ip))
+print("stdout:", type(sys.stdout))
+print("stderr:", type(sys.stderr))
 
-print("RAM:")
-!free -h
+print("\n=== HOOK STATUS ===")
+hooks = ip.events.callbacks.get("post_run_cell", [])
+
+for i, hook in enumerate(hooks):
+    print(f"Hook {i}: {hook}")
+
+print("\n=== TEST STDOUT ===")
+print("STDOUT_TEST_2911")
+
+print("\n=== TEST STDERR ===")
+print("STDERR_TEST_2911", file=sys.stderr)
+
+print("\n=== TEST DISPLAY RESULT ===")
+"DISPLAY_TEST_2911"
+
+print("\n=== TEST OBJECT ===")
+def diagnostic_function():
+    return "FUNCTION_TEST_2911"
+
+diagnostic_function()
 ```
 
 ## Output

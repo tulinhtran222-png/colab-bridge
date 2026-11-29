@@ -1,256 +1,8 @@
 # Colab Latest Batch
 - Captured cells: 5
-- First execution: 9
-- Last execution: 15
-- Output characters: 3641
-
-## Cell — Execution 9
-
-### Code
-```python
-from google.colab import _message
-
-MAX_CELLS = 20
-MAX_OUTPUT_PER_CELL = 8000
-MAX_TOTAL_OUTPUT = 40000
-
-nb = _message.blocking_request(
-    "get_ipynb", timeout_sec=20
-)["ipynb"]
-
-cells = nb.get("cells", [])
-
-executed = [
-    c for c in cells
-    if c.get("cell_type") == "code"
-    and c.get("execution_count") is not None
-]
-
-executed.sort(key=lambda c: c["execution_count"])
-batch = executed[-MAX_CELLS:]
-
-def to_text(value):
-    if isinstance(value, str):
-        return value
-    if isinstance(value, list):
-        return "".join(str(x) for x in value)
-    return str(value)
-
-def extract_output(o):
-    kind = o.get("output_type", "")
-
-    if kind == "stream":
-        return to_text(o.get("text", ""))
-
-    if kind == "error":
-        tb = o.get("traceback", [])
-        return "\n".join(tb) or (
-            str(o.get("ename", "Error")) + ": " +
-            str(o.get("evalue", ""))
-        )
-
-    if kind in ("display_data", "execute_result"):
-        data = o.get("data", {})
-        parts = []
-
-        if "text/plain" in data:
-            parts.append(to_text(data["text/plain"]))
-
-        for mime in data:
-            if mime.startswith("image/"):
-                parts.append("[Image: " + mime + "]")
-            elif mime in ("text/html", "application/javascript"):
-                parts.append("[Rich output: " + mime + "]")
-
-        return "\n".join(parts)
-
-    return "[Output type: " + kind + "]"
-
-sections = []
-total_output = 0
-
-for cell in batch:
-    execution = cell.get("execution_count")
-    source = to_text(cell.get("source", ""))
-    outputs = []
-
-    for o in cell.get("outputs", []):
-        text = extract_output(o)
-        remaining = MAX_OUTPUT_PER_CELL - sum(map(len, outputs))
-        if remaining <= 0:
-            break
-        outputs.append(text[:remaining])
-
-    output_text = "\n".join(outputs)
-
-    remaining_total = MAX_TOTAL_OUTPUT - total_output
-    if remaining_total <= 0:
-        output_text = "[Batch output limit reached]"
-    elif len(output_text) > remaining_total:
-        output_text = output_text[:remaining_total] + "\n[Truncated]"
-
-    total_output += len(output_text)
-
-    part = []
-    part.append("## Cell — Execution " + str(execution))
-    part.append("")
-    part.append("### Code")
-    part.append("```python")
-    part.append(source)
-    part.append("```")
-    part.append("")
-    part.append("### Output")
-    part.append("```text")
-    part.append(output_text if output_text else "(No output)")
-    part.append("```")
-    part.append("")
-
-    sections.append("\n".join(part))
-
-latest_md = "\n".join([
-    "# Colab Latest Batch",
-    "",
-    "- Captured cells: " + str(len(batch)),
-    "- First execution: " + str(batch[0]["execution_count"] if batch else "N/A"),
-    "- Last execution: " + str(batch[-1]["execution_count"] if batch else "N/A"),
-    "- Output characters: " + str(total_output),
-    "",
-    "\n".join(sections)
-])
-
-print("Snapshot cells:", len(cells))
-print("Executed cells:", len(executed))
-print("Captured cells:", len(batch))
-print("Output characters:", total_output)
-print("latest.md size:", len(latest_md), "characters")
-print("\n===== PREVIEW =====\n")
-print(latest_md[-12000:])
-```
-
-### Output
-```text
-Snapshot cells: 6
-Executed cells: 5
-Captured cells: 5
-Output characters: 7948
-latest.md size: 10732 characters
-
-===== PREVIEW =====
-
-# Colab Latest Batch
-
-- Captured cells: 5
-- First execution: 2
-- Last execution: 8
-- Output characters: 7948
-
-## Cell — Execution 2
-
-### Code
-```python
-from google.colab import _message
-import json
-
-response = _message.blocking_request(
-    "get_ipynb",
-    timeout_sec=20
-)
-
-nb = response["ipynb"]
-
-print("Notebook type:", type(nb))
-print("Number of cells:", len(nb["cells"]))
-
-executed = [
-    c for c in nb["cells"]
-    if c.get("execution_count") is not None
-]
-
-with_output = [
-    c for c in nb["cells"]
-    if c.get("outputs")
-]
-
-print("Executed cells:", len(executed))
-print("Cells with outputs:", len(with_output))
-
-last = executed[-1]
-
-print("\n=== LAST EXECUTED CELL ===")
-print("Execution count:", last.get("execution_count"))
-print("Code:")
-print("".join(last.get("source", [])))
-
-print("\nOutput:")
-for o in last.get("outputs", []):
-    if "text" in o:
-        print("".join(o["text"]))
-    elif "data" in o:
-        for mime, data in o["data"].items():
-            if mime == "text/plain":
-                print(data)
-```
-
-### Output
-```text
-Notebook type: <class 'dict'>
-Number of cells: 1
-Executed cells: 0
-Cells with outputs: 0
-
-[0;31m---------------------------------------------------------------------------[0m
-[0;31mIndexError[0m                                Traceback (most recent call last)
-[0;32m/tmp/ipykernel_19013/281214750.py[0m in [0;36m<cell line: 0>[0;34m()[0m
-[1;32m     25[0m [0mprint[0m[0;34m([0m[0;34m"Cells with outputs:"[0m[0;34m,[0m [0mlen[0m[0;34m([0m[0mwith_output[0m[0;34m)[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
-[1;32m     26[0m [0;34m[0m[0m
-[0;32m---> 27[0;31m [0mlast[0m [0;34m=[0m [0mexecuted[0m[0;34m[[0m[0;34m-[0m[0;36m1[0m[0;34m][0m[0;34m[0m[0;34m[0m[0m
-[0m[1;32m     28[0m [0;34m[0m[0m
-[1;32m     29[0m [0mprint[0m[0;34m([0m[0;34m"\n=== LAST EXECUTED CELL ==="[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
-
-[0;31mIndexError[0m: list index out of range
-```
-
-## Cell — Execution 3
-
-### Code
-```python
-from google.colab import _message
-
-r = _message.blocking_request("get_ipynb", timeout_sec=20)
-nb = r["ipynb"]
-
-print("Notebook keys:", nb.keys())
-print("Cell count:", len(nb.get("cells", [])))
-
-for i, cell in enumerate(nb.get("cells", [])[:5]):
-    print(f"\nCell {i}")
-    print("Type:", cell.get("cell_type"))
-    print("Execution:", cell.get("execution_count"))
-    print("Source:", "".join(cell.get("source", []))[:500])
-    print("Outputs:", cell.get("outputs", []))
-```
-
-### Output
-```text
-Notebook keys: dict_keys(['nbformat', 'nbformat_minor', 'metadata', 'cells'])
-Cell count: 2
-
-Cell 0
-Type: code
-Execution: 2
-Source: from google.colab import _message
-import json
-
-response = _message.blocking_request(
-    "get_ipynb",
-    timeout_sec=20
-)
-
-nb = response["ipynb"]
-
-print("Notebook type:", type(nb))
-print("Number of cells:", len(nb["cells"
-```
+- First execution: 10
+- Last execution: 16
+- Output characters: 765
 
 ## Cell — Execution 10
 
@@ -452,5 +204,113 @@ print(AUTO_SYNC_TEST)
 12345
 
 [COLAB BRIDGE AUTO-SYNC] OK | Cells: 10 | GitHub commits: 754fbea56e53, 57ee2598eb9b
+
+```
+
+## Cell — Execution 16
+
+### Code
+```python
+
+def bridge_build_latest(nb):
+    MAX_CELLS = 5
+    MAX_OUTPUT_PER_CELL = 3000
+    MAX_TOTAL_OUTPUT = 10000
+
+    cells = nb.get("cells", [])
+
+    executed = [
+        c for c in cells
+        if c.get("cell_type") == "code"
+        and c.get("execution_count") is not None
+    ]
+
+    executed.sort(key=lambda c: c["execution_count"])
+    batch = executed[-MAX_CELLS:]
+
+    def to_text(v):
+        if isinstance(v, str):
+            return v
+        if isinstance(v, list):
+            return "".join(str(x) for x in v)
+        return str(v)
+
+    def extract_output(o):
+        kind = o.get("output_type", "")
+
+        if kind == "stream":
+            return to_text(o.get("text", ""))
+
+        if kind == "error":
+            return "\n".join(o.get("traceback", [])) or (
+                f"{o.get('ename', 'Error')}: {o.get('evalue', '')}"
+            )
+
+        if kind in ("display_data", "execute_result"):
+            data = o.get("data", {})
+            parts = []
+
+            if "text/plain" in data:
+                parts.append(to_text(data["text/plain"]))
+
+            for mime in data:
+                if mime.startswith("image/"):
+                    parts.append(f"[Image: {mime}]")
+                elif mime in ("text/html", "application/javascript"):
+                    parts.append(f"[Rich output: {mime}]")
+
+            return "\n".join(parts)
+
+        return f"[Output type: {kind}]"
+
+    sections = []
+    total_output = 0
+
+    for cell in batch:
+        execution = cell.get("execution_count")
+        source = to_text(cell.get("source", ""))
+
+        outputs = [
+            extract_output(o)
+            for o in cell.get("outputs", [])
+        ]
+
+        output_text = "\n".join(outputs)
+        output_text = output_text[:MAX_OUTPUT_PER_CELL]
+
+        remaining = MAX_TOTAL_OUTPUT - total_output
+
+        if remaining <= 0:
+            output_text = "[Total output limit reached]"
+        elif len(output_text) > remaining:
+            output_text = output_text[:remaining] + "\n[Truncated]"
+
+        total_output += len(output_text)
+
+        sections.append(
+            f"## Cell — Execution {execution}\n\n"
+            f"### Code\n```python\n{source}\n```\n\n"
+            f"### Output\n```text\n{output_text or '(No output)'}\n```\n"
+        )
+
+    return "\n".join([
+        "# Colab Latest Batch",
+        f"- Captured cells: {len(batch)}",
+        f"- First execution: {batch[0]['execution_count'] if batch else 'N/A'}",
+        f"- Last execution: {batch[-1]['execution_count'] if batch else 'N/A'}",
+        f"- Output characters: {total_output}",
+        "",
+        "\n".join(sections)
+    ])
+
+print("Extractor updated: last 5 cells only.")
+
+```
+
+### Output
+```text
+Extractor updated: last 5 cells only.
+
+[COLAB BRIDGE AUTO-SYNC] OK | Cells: 11 | GitHub commits: 6710b368080d, 47a552aee7ec
 
 ```

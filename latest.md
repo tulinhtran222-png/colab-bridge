@@ -1,195 +1,8 @@
 # Colab Latest Batch
 - Captured cells: 5
-- First execution: 10
-- Last execution: 16
-- Output characters: 765
-
-## Cell — Execution 10
-
-### Code
-```python
-print("latest_md exists:", isinstance(latest_md, str))
-print("Size:", len(latest_md))
-print("Live test found:", "LIVE_TEST_20261129" in latest_md)
-print("Output found:", "Batch update test: 350" in latest_md)
-```
-
-### Output
-```text
-latest_md exists: True
-Size: 10732
-Live test found: True
-Output found: True
-
-```
-
-## Cell — Execution 11
-
-### Code
-```python
-
-import requests
-import base64
-import json
-from google.colab import userdata, _message
-
-# =========================
-# CONFIG
-# =========================
-OWNER = "tulinhtran222-png"
-REPO = "colab-bridge"
-BRANCH = "main"
-
-TOKEN = userdata.get("GITHUB_TOKEN")
-assert TOKEN, "GITHUB_TOKEN missing from Colab Secrets"
-
-API_BASE = f"https://api.github.com/repos/{OWNER}/{REPO}/contents"
-
-HEADERS = {
-    "Authorization": f"Bearer {TOKEN}",
-    "Accept": "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28"
-}
-
-# =========================
-# 1. GET FULL NOTEBOOK SNAPSHOT
-# =========================
-nb = _message.blocking_request(
-    "get_ipynb",
-    timeout_sec=20
-)["ipynb"]
-
-notebook_json = json.dumps(
-    nb,
-    ensure_ascii=False,
-    indent=2
-)
-
-# =========================
-# 2. PREPARE BOTH FILES
-# =========================
-files_to_upload = {
-    "latest.md": latest_md,
-    "current_notebook.ipynb": notebook_json
-}
-
-# =========================
-# 3. UPLOAD / UPDATE
-# =========================
-results = []
-
-for path, content in files_to_upload.items():
-    url = f"{API_BASE}/{path}"
-
-    # Check if file already exists
-    get_response = requests.get(
-        url,
-        headers=HEADERS,
-        params={"ref": BRANCH},
-        timeout=30
-    )
-
-    sha = None
-
-    if get_response.status_code == 200:
-        sha = get_response.json()["sha"]
-    elif get_response.status_code == 404:
-        sha = None
-    else:
-        get_response.raise_for_status()
-
-    encoded = base64.b64encode(
-        content.encode("utf-8")
-    ).decode("utf-8")
-
-    payload = {
-        "message": f"Sync Colab: {path}",
-        "content": encoded,
-        "branch": BRANCH
-    }
-
-    if sha:
-        payload["sha"] = sha
-
-    put_response = requests.put(
-        url,
-        headers=HEADERS,
-        json=payload,
-        timeout=60
-    )
-
-    put_response.raise_for_status()
-    data = put_response.json()
-
-    results.append({
-        "file": path,
-        "status": "UPDATED" if sha else "CREATED",
-        "commit": data["commit"]["sha"][:12],
-        "size": len(content)
-    })
-
-# =========================
-# 4. REPORT
-# =========================
-print("=" * 40)
-print("COLAB BRIDGE SYNC")
-print("=" * 40)
-
-for item in results:
-    print(f"File: {item['file']}")
-    print(f"Status: {item['status']}")
-    print(f"Size: {item['size']:,} characters")
-    print(f"Commit: {item['commit']}")
-    print("-" * 40)
-
-print("SYNC COMPLETE:", len(results), "/", len(files_to_upload))
-
-```
-
-### Output
-```text
-========================================
-COLAB BRIDGE SYNC
-========================================
-File: latest.md
-Status: UPDATED
-Size: 10,732 characters
-Commit: d1b696481615
-----------------------------------------
-File: current_notebook.ipynb
-Status: UPDATED
-Size: 48,232 characters
-Commit: a4d2d117bfd3
-----------------------------------------
-SYNC COMPLETE: 2 / 2
-
-```
-
-## Cell — Execution 14
-
-### Code
-```python
-ip = get_ipython()
-
-# Gỡ hook cũ nếu có, không gây lỗi nếu chưa tồn tại
-try:
-    ip.events.unregister("post_run_cell", bridge_auto_sync)
-except ValueError:
-    pass
-
-# Đăng ký auto-sync
-ip.events.register("post_run_cell", bridge_auto_sync)
-
-print("AUTO-SYNC ENABLED")
-```
-
-### Output
-```text
-AUTO-SYNC ENABLED
-
-[COLAB BRIDGE AUTO-SYNC] OK | Cells: 9 | GitHub commits: 74adaa2307b6, 7a1890a833b9
-
-```
+- First execution: 15
+- Last execution: 19
+- Output characters: 387
 
 ## Cell — Execution 15
 
@@ -312,5 +125,235 @@ print("Extractor updated: last 5 cells only.")
 Extractor updated: last 5 cells only.
 
 [COLAB BRIDGE AUTO-SYNC] OK | Cells: 11 | GitHub commits: 6710b368080d, 47a552aee7ec
+
+```
+
+## Cell — Execution 17
+
+### Code
+```python
+print("changed?")
+```
+
+### Output
+```text
+changed?
+
+[COLAB BRIDGE AUTO-SYNC] OK | Cells: 12 | GitHub commits: 4206aad66853, d7a21f871231
+
+```
+
+## Cell — Execution 18
+
+### Code
+```python
+
+import sys
+import io
+import json
+import traceback
+from google.colab import _message
+
+# =========================================
+# 1. TEE: vừa hiển thị output, vừa lưu lại
+# =========================================
+class BridgeTee:
+    def __init__(self, original, buffer):
+        self.original = original
+        self.buffer = buffer
+
+    def write(self, data):
+        self.buffer.write(data)
+        return self.original.write(data)
+
+    def flush(self):
+        self.buffer.flush()
+        return self.original.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.original, name)
+
+
+_bridge_capture = None
+
+def bridge_pre_capture(info):
+    global _bridge_capture
+
+    stdout_buffer = io.StringIO()
+    stderr_buffer = io.StringIO()
+
+    original_stdout = sys.stdout
+    original_stderr = sys.stderr
+
+    _bridge_capture = {
+        "raw_cell": info.raw_cell,
+        "stdout": stdout_buffer,
+        "stderr": stderr_buffer,
+        "original_stdout": original_stdout,
+        "original_stderr": original_stderr,
+    }
+
+    sys.stdout = BridgeTee(original_stdout, stdout_buffer)
+    sys.stderr = BridgeTee(original_stderr, stderr_buffer)
+
+
+# =========================================
+# 2. POST: lấy đúng cell vừa thực thi
+# =========================================
+def bridge_auto_sync_v2(result):
+    global _bridge_capture
+
+    capture = _bridge_capture
+    _bridge_capture = None
+
+    if capture is None:
+        print("[BRIDGE] Missing capture.")
+        return
+
+    # Khôi phục stream trước khi upload
+    sys.stdout = capture["original_stdout"]
+    sys.stderr = capture["original_stderr"]
+
+    try:
+        raw_cell = capture["raw_cell"]
+
+        stdout_text = capture["stdout"].getvalue()
+        stderr_text = capture["stderr"].getvalue()
+
+        outputs = []
+
+        if stdout_text:
+            outputs.append({
+                "output_type": "stream",
+                "name": "stdout",
+                "text": stdout_text.splitlines(keepends=True)
+            })
+
+        if stderr_text:
+            outputs.append({
+                "output_type": "stream",
+                "name": "stderr",
+                "text": stderr_text.splitlines(keepends=True)
+            })
+
+        error = result.error_before_exec or result.error_in_exec
+
+        if error is not None:
+            outputs.append({
+                "output_type": "error",
+                "ename": type(error).__name__,
+                "evalue": str(error),
+                "traceback": traceback.format_exception(
+                    type(error), error, error.__traceback__
+                )
+            })
+
+        # Lấy notebook snapshot
+        nb = _message.blocking_request(
+            "get_ipynb", timeout_sec=20
+        )["ipynb"]
+
+        # Xác định execution count bằng history
+        history = get_ipython().history_manager.input_hist_raw
+        execution = next(
+            (i for i in range(len(history) - 1, 0, -1)
+             if history[i] == raw_cell),
+            get_ipython().execution_count - 1
+        )
+
+        # Tìm cell tương ứng trong snapshot
+        target = None
+        for cell in nb.get("cells", []):
+            source = cell.get("source", "")
+            if isinstance(source, list):
+                source = "".join(source)
+
+            if source == raw_cell:
+                target = cell
+                break
+
+        # Nếu snapshot chưa có cell, tự bổ sung
+        if target is None:
+            target = {
+                "cell_type": "code",
+                "metadata": {},
+                "source": raw_cell.splitlines(keepends=True),
+                "execution_count": execution,
+                "outputs": []
+            }
+            nb.setdefault("cells", []).append(target)
+
+        target["execution_count"] = execution
+        target["outputs"] = outputs
+
+        # Tạo latest.md từ snapshot đã được vá
+        latest = bridge_build_latest(nb)
+
+        notebook_json = json.dumps(
+            nb, ensure_ascii=False, indent=2
+        )
+
+        # Upload cả hai file
+        bridge_upload("latest.md", latest)
+        bridge_upload("current_notebook.ipynb", notebook_json)
+
+        print(
+            f"[BRIDGE V2] OK | Execution: {execution} "
+            f"| Captured output: {len(stdout_text) + len(stderr_text)} chars"
+        )
+
+    except Exception:
+        print("[BRIDGE V2 ERROR]")
+        traceback.print_exc()
+
+
+# =========================================
+# 3. Gỡ hook cũ và đăng ký hook mới
+# =========================================
+ip = get_ipython()
+
+try:
+    ip.events.unregister("post_run_cell", bridge_auto_sync)
+except (ValueError, NameError):
+    pass
+
+try:
+    ip.events.unregister("post_run_cell", bridge_auto_sync_v2)
+except ValueError:
+    pass
+
+try:
+    ip.events.unregister("pre_run_cell", bridge_pre_capture)
+except ValueError:
+    pass
+
+ip.events.register("pre_run_cell", bridge_pre_capture)
+ip.events.register("post_run_cell", bridge_auto_sync_v2)
+
+print("BRIDGE V2 ENABLED")
+
+```
+
+### Output
+```text
+BRIDGE V2 ENABLED
+[BRIDGE] Missing capture.
+
+```
+
+## Cell — Execution 19
+
+### Code
+```python
+BRIDGE_V2_TEST = 20261129
+
+print("V2 CAPTURE TEST")
+print("Value:", BRIDGE_V2_TEST)
+```
+
+### Output
+```text
+V2 CAPTURE TEST
+Value: 20261129
 
 ```

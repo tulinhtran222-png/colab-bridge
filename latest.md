@@ -1,9 +1,9 @@
 # Colab Bridge Snapshot
 
-- Total cells: 3
-- Executed cells: 2
-- Cells with outputs: 3
-- Updated: 2026-11-29 09:40:46
+- Total cells: 4
+- Executed cells: 3
+- Cells with outputs: 4
+- Updated: 2026-11-29 09:41:46
 
 ## Code Cell 1
 
@@ -432,6 +432,86 @@ ERROR: [0;31m------------------------------------------------------------------
 [1;32m   3307[0m                         arg=next(iter(kwargs))))
 
 [0;31mTypeError[0m: got an unexpected keyword argument 'return_X'
+
+[BRIDGE] Post-cell sync triggered
+[BRIDGE] Taking snapshot...
+Total cells: 3
+Code cells: 3
+Executed cells: 2
+Output cells: 3
+[UPLOAD OK] current_notebook.ipynb | HTTP 200
+[UPLOAD OK] latest.md | HTTP 200
+[BRIDGE] Sync complete.
+
+```
+
+## Code Cell 4
+
+```python
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report
+
+# 1. Load dataset
+X, y = load_iris(return_X_y=True)
+
+# 2. Split data
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=0.2,
+    random_state=42
+)
+
+# 3. Initialize model
+model = RandomForestClassifier(
+    n_estimators=100,
+    random_state=42
+)
+
+# 4. Train
+model.fit(X_train, y_train)
+
+# 5. Predict
+pred = model.predict(X_test)
+
+# 6. Evaluate
+accuracy = accuracy_score(y_test, pred)
+
+print("=== TRAINING COMPLETE ===")
+print("Dataset size:", len(X))
+print("Training samples:", len(X_train))
+print("Testing samples:", len(X_test))
+print("Accuracy:", accuracy)
+print("\nClassification report:")
+print(classification_report(y_test, pred))
+
+print("\nModel:")
+print(model)
+```
+
+### Output
+```text
+=== TRAINING COMPLETE ===
+Dataset size: 150
+Training samples: 120
+Testing samples: 30
+Accuracy: 1.0
+
+Classification report:
+              precision    recall  f1-score   support
+
+           0       1.00      1.00      1.00        10
+           1       1.00      1.00      1.00         9
+           2       1.00      1.00      1.00        11
+
+    accuracy                           1.00        30
+   macro avg       1.00      1.00      1.00        30
+weighted avg       1.00      1.00      1.00        30
+
+
+Model:
+RandomForestClassifier(random_state=42)
 
 [BRIDGE] Post-cell sync triggered
 

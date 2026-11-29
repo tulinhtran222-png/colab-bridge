@@ -1,131 +1,8 @@
 # Colab Latest Batch
 - Captured cells: 5
-- First execution: 16
-- Last execution: 20
-- Output characters: 387
-
-## Cell — Execution 16
-
-### Code
-```python
-
-def bridge_build_latest(nb):
-    MAX_CELLS = 5
-    MAX_OUTPUT_PER_CELL = 3000
-    MAX_TOTAL_OUTPUT = 10000
-
-    cells = nb.get("cells", [])
-
-    executed = [
-        c for c in cells
-        if c.get("cell_type") == "code"
-        and c.get("execution_count") is not None
-    ]
-
-    executed.sort(key=lambda c: c["execution_count"])
-    batch = executed[-MAX_CELLS:]
-
-    def to_text(v):
-        if isinstance(v, str):
-            return v
-        if isinstance(v, list):
-            return "".join(str(x) for x in v)
-        return str(v)
-
-    def extract_output(o):
-        kind = o.get("output_type", "")
-
-        if kind == "stream":
-            return to_text(o.get("text", ""))
-
-        if kind == "error":
-            return "\n".join(o.get("traceback", [])) or (
-                f"{o.get('ename', 'Error')}: {o.get('evalue', '')}"
-            )
-
-        if kind in ("display_data", "execute_result"):
-            data = o.get("data", {})
-            parts = []
-
-            if "text/plain" in data:
-                parts.append(to_text(data["text/plain"]))
-
-            for mime in data:
-                if mime.startswith("image/"):
-                    parts.append(f"[Image: {mime}]")
-                elif mime in ("text/html", "application/javascript"):
-                    parts.append(f"[Rich output: {mime}]")
-
-            return "\n".join(parts)
-
-        return f"[Output type: {kind}]"
-
-    sections = []
-    total_output = 0
-
-    for cell in batch:
-        execution = cell.get("execution_count")
-        source = to_text(cell.get("source", ""))
-
-        outputs = [
-            extract_output(o)
-            for o in cell.get("outputs", [])
-        ]
-
-        output_text = "\n".join(outputs)
-        output_text = output_text[:MAX_OUTPUT_PER_CELL]
-
-        remaining = MAX_TOTAL_OUTPUT - total_output
-
-        if remaining <= 0:
-            output_text = "[Total output limit reached]"
-        elif len(output_text) > remaining:
-            output_text = output_text[:remaining] + "\n[Truncated]"
-
-        total_output += len(output_text)
-
-        sections.append(
-            f"## Cell — Execution {execution}\n\n"
-            f"### Code\n```python\n{source}\n```\n\n"
-            f"### Output\n```text\n{output_text or '(No output)'}\n```\n"
-        )
-
-    return "\n".join([
-        "# Colab Latest Batch",
-        f"- Captured cells: {len(batch)}",
-        f"- First execution: {batch[0]['execution_count'] if batch else 'N/A'}",
-        f"- Last execution: {batch[-1]['execution_count'] if batch else 'N/A'}",
-        f"- Output characters: {total_output}",
-        "",
-        "\n".join(sections)
-    ])
-
-print("Extractor updated: last 5 cells only.")
-
-```
-
-### Output
-```text
-Extractor updated: last 5 cells only.
-
-[COLAB BRIDGE AUTO-SYNC] OK | Cells: 11 | GitHub commits: 6710b368080d, 47a552aee7ec
-
-```
-
-## Cell — Execution 17
-
-### Code
-```python
-print("changed?")
-```
-
-### Output
-```text
-changed?
-
-[COLAB BRIDGE AUTO-SYNC] OK | Cells: 12 | GitHub commits: 4206aad66853, d7a21f871231
-
-```
+- First execution: 18
+- Last execution: 22
+- Output characters: 423
 
 ## Cell — Execution 18
 
@@ -368,4 +245,305 @@ STDOUT_TEST_123
 
 STDERR_TEST_456
 
+<IPython.core.display.HTML object>
+[Rich output: text/html]
+84
+[BRIDGE V2] OK | Execution: 20 | Captured output: 32 chars
+
+```
+
+## Cell — Execution 21
+
+### Code
+```python
+
+import sys
+import io
+import json
+import copy
+import traceback
+from google.colab import _message
+
+# =========================================
+# 1. CAPTURE STREAM + DISPLAY EVENTS
+# =========================================
+
+_bridge_capture = None
+
+
+class BridgeTee:
+    def __init__(self, original, capture, name):
+        self.original = original
+        self.capture = capture
+        self.name = name
+
+    def write(self, data):
+        if data:
+            self.capture["events"].append({
+                "kind": "stream",
+                "name": self.name,
+                "text": str(data)
+            })
+        return self.original.write(data)
+
+    def flush(self):
+        return self.original.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.original, name)
+
+
+def bridge_pre_capture(info):
+    global _bridge_capture
+
+    ip = get_ipython()
+
+    capture = {
+        "raw_cell": info.raw_cell,
+        "events": [],
+        "original_stdout": sys.stdout,
+        "original_stderr": sys.stderr,
+        "original_publish": ip.display_pub.publish,
+    }
+
+    # Intercept display_data
+    original_publish = capture["original_publish"]
+
+    def captured_publish(data, metadata=None, *args, **kwargs):
+        capture["events"].append({
+            "kind": "display_data",
+            "data": copy.deepcopy(data),
+            "metadata": copy.deepcopy(metadata or {}),
+            "transient": copy.deepcopy(kwargs.get("transient", {}))
+        })
+
+        return original_publish(
+            data, metadata, *args, **kwargs
+        )
+
+    ip.display_pub.publish = captured_publish
+
+    _bridge_capture = capture
+
+    sys.stdout = BridgeTee(
+        capture["original_stdout"], capture, "stdout"
+    )
+    sys.stderr = BridgeTee(
+        capture["original_stderr"], capture, "stderr"
+    )
+
+
+# =========================================
+# 2. BUILD NOTEBOOK OUTPUTS
+# =========================================
+
+def bridge_auto_sync_v21(result):
+    global _bridge_capture
+
+    capture = _bridge_capture
+    _bridge_capture = None
+
+    if capture is None:
+        print("[BRIDGE] Missing capture.")
+        return
+
+    ip = get_ipython()
+
+    # Restore original streams and publisher
+    sys.stdout = capture["original_stdout"]
+    sys.stderr = capture["original_stderr"]
+    ip.display_pub.publish = capture["original_publish"]
+
+    try:
+        raw_cell = capture["raw_cell"]
+        outputs = []
+
+        # Preserve event order and merge adjacent streams
+        for event in capture["events"]:
+            if event["kind"] == "stream":
+                name = event["name"]
+
+                if (
+                    outputs
+                    and outputs[-1].get("output_type") == "stream"
+                    and outputs[-1].get("name") == name
+                ):
+                    outputs[-1]["text"].append(event["text"])
+                else:
+                    outputs.append({
+                        "output_type": "stream",
+                        "name": name,
+                        "text": [event["text"]]
+                    })
+
+            elif event["kind"] == "display_data":
+                item = {
+                    "output_type": "display_data",
+                    "data": event["data"],
+                    "metadata": event["metadata"]
+                }
+
+                if event["transient"]:
+                    item["transient"] = event["transient"]
+
+                outputs.append(item)
+
+        # Capture final expression result
+        error = result.error_before_exec or result.error_in_exec
+
+        if error is None and result.result is not None:
+            data, metadata = ip.display_formatter.format(
+                result.result
+            )
+
+            if data:
+                outputs.append({
+                    "output_type": "execute_result",
+                    "execution_count": result.execution_count,
+                    "data": data,
+                    "metadata": metadata or {}
+                })
+
+        # Capture execution errors
+        if error is not None:
+            outputs.append({
+                "output_type": "error",
+                "ename": type(error).__name__,
+                "evalue": str(error),
+                "traceback": traceback.format_exception(
+                    type(error), error, error.__traceback__
+                )
+            })
+
+        # Get notebook snapshot
+        nb = _message.blocking_request(
+            "get_ipynb", timeout_sec=20
+        )["ipynb"]
+
+        # Use IPython execution count
+        execution = result.execution_count
+
+        if execution is None:
+            execution = ip.execution_count - 1
+
+        # Find matching cell
+        target = None
+
+        for cell in nb.get("cells", []):
+            source = cell.get("source", "")
+
+            if isinstance(source, list):
+                source = "".join(source)
+
+            if source == raw_cell:
+                if cell.get("execution_count") == execution:
+                    target = cell
+                    break
+
+        # Add cell if snapshot has not caught up
+        if target is None:
+            target = {
+                "cell_type": "code",
+                "metadata": {},
+                "source": raw_cell.splitlines(keepends=True),
+                "execution_count": execution,
+                "outputs": []
+            }
+            nb.setdefault("cells", []).append(target)
+
+        target["execution_count"] = execution
+        target["outputs"] = outputs
+
+        # Build and upload
+        latest = bridge_build_latest(nb)
+
+        notebook_json = json.dumps(
+            nb, ensure_ascii=False, indent=2
+        )
+
+        bridge_upload("latest.md", latest)
+        bridge_upload("current_notebook.ipynb", notebook_json)
+
+        print(
+            f"[BRIDGE V2.1] OK | Execution: {execution} "
+            f"| Outputs: {len(outputs)} "
+            f"| Display events: "
+            f"{sum(1 for x in outputs if x['output_type'] == 'display_data')} "
+            f"| Execute result: "
+            f"{sum(1 for x in outputs if x['output_type'] == 'execute_result')}"
+        )
+
+    except Exception:
+        print("[BRIDGE V2.1 ERROR]")
+        traceback.print_exc()
+
+    finally:
+        # Ensure hooks do not leave streams redirected
+        sys.stdout = capture["original_stdout"]
+        sys.stderr = capture["original_stderr"]
+        ip.display_pub.publish = capture["original_publish"]
+
+
+# =========================================
+# 3. REPLACE OLD HOOKS
+# =========================================
+
+ip = get_ipython()
+
+for event, callback in [
+    ("pre_run_cell", bridge_pre_capture),
+    ("post_run_cell", bridge_auto_sync_v2),
+    ("post_run_cell", bridge_auto_sync_v21),
+]:
+    try:
+        ip.events.unregister(event, callback)
+    except (ValueError, NameError):
+        pass
+
+# Remove old V2 pre-hook before installing new one
+try:
+    ip.events.unregister("pre_run_cell", bridge_pre_capture)
+except ValueError:
+    pass
+
+ip.events.register("pre_run_cell", bridge_pre_capture)
+ip.events.register("post_run_cell", bridge_auto_sync_v21)
+
+print("BRIDGE V2.1 ENABLED")
+
+```
+
+### Output
+```text
+BRIDGE V2.1 ENABLED
+[BRIDGE] Missing capture.
+
+```
+
+## Cell — Execution 22
+
+### Code
+```python
+import sys
+from IPython.display import display, HTML
+
+print("STDOUT_V21")
+sys.stderr.write("STDERR_V21\n")
+
+display(HTML(
+    "<h2>RICH_DISPLAY_V21</h2>"
+))
+
+42 * 2
+```
+
+### Output
+```text
+STDOUT_V21
+
+STDERR_V21
+
+<IPython.core.display.HTML object>
+[Rich output: text/html]
+84
 ```

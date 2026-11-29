@@ -1,24 +1,8 @@
 # Colab Latest Batch
 - Captured cells: 5
-- First execution: 15
-- Last execution: 19
+- First execution: 16
+- Last execution: 20
 - Output characters: 387
-
-## Cell — Execution 15
-
-### Code
-```python
-AUTO_SYNC_TEST = 12345
-print(AUTO_SYNC_TEST)
-```
-
-### Output
-```text
-12345
-
-[COLAB BRIDGE AUTO-SYNC] OK | Cells: 10 | GitHub commits: 754fbea56e53, 57ee2598eb9b
-
-```
 
 ## Cell — Execution 16
 
@@ -355,5 +339,33 @@ print("Value:", BRIDGE_V2_TEST)
 ```text
 V2 CAPTURE TEST
 Value: 20261129
+[BRIDGE V2] OK | Execution: 19 | Captured output: 32 chars
+
+```
+
+## Cell — Execution 20
+
+### Code
+```python
+import sys
+from IPython.display import display, HTML
+
+print("STDOUT_TEST_123")
+sys.stderr.write("STDERR_TEST_456\n")
+
+display(HTML(
+    "<div style='padding:12px;background:#dff5e1;color:#14532d'>"
+    "<b>RICH_DISPLAY_TEST_789</b>"
+    "</div>"
+))
+
+42 * 2
+```
+
+### Output
+```text
+STDOUT_TEST_123
+
+STDERR_TEST_456
 
 ```

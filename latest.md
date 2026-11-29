@@ -1,6 +1,6 @@
 # Latest Colab Cell
 
-- Updated: 2026-11-29T08:04:24.960966+00:00
+- Updated: 2026-11-29T08:05:42.953043+00:00
 - Status: OK
 
 ## Code
@@ -8,36 +8,76 @@
 ```python
 import sys
 import io
-import json
 from IPython import get_ipython
 
 ip = get_ipython()
 
-print("=== IPYTHON STATUS ===")
-print("IPython:", type(ip))
-print("stdout:", type(sys.stdout))
-print("stderr:", type(sys.stderr))
+# Dọn diagnostic hook cũ nếu chạy lại
+if "_bridge_capture_hook" in globals():
+    try:
+        ip.events.unregister("pre_run_cell", _bridge_capture_pre)
+        ip.events.unregister("post_run_cell", _bridge_capture_post)
+    except Exception:
+        pass
 
-print("\n=== HOOK STATUS ===")
-hooks = ip.events.callbacks.get("post_run_cell", [])
+_bridge_capture = {}
 
-for i, hook in enumerate(hooks):
-    print(f"Hook {i}: {hook}")
+class TeeStream:
+    def __init__(self, original):
+        self.original = original
+        self.buffer = io.StringIO()
 
-print("\n=== TEST STDOUT ===")
-print("STDOUT_TEST_2911")
+    def write(self, text):
+        self.buffer.write(text)
+        return self.original.write(text)
 
-print("\n=== TEST STDERR ===")
-print("STDERR_TEST_2911", file=sys.stderr)
+    def flush(self):
+        self.original.flush()
 
-print("\n=== TEST DISPLAY RESULT ===")
-"DISPLAY_TEST_2911"
+    def __getattr__(self, name):
+        return getattr(self.original, name)
 
-print("\n=== TEST OBJECT ===")
-def diagnostic_function():
-    return "FUNCTION_TEST_2911"
+def _bridge_capture_pre():
+    _bridge_capture["stdout_original"] = sys.stdout
+    _bridge_capture["stderr_original"] = sys.stderr
 
-diagnostic_function()
+    _bridge_capture["stdout_tee"] = TeeStream(sys.stdout)
+    _bridge_capture["stderr_tee"] = TeeStream(sys.stderr)
+
+    sys.stdout = _bridge_capture["stdout_tee"]
+    sys.stderr = _bridge_capture["stderr_tee"]
+
+def _bridge_capture_post(result):
+    try:
+        stdout_text = _bridge_capture["stdout_tee"].buffer.getvalue()
+        stderr_text = _bridge_capture["stderr_tee"].buffer.getvalue()
+
+        sys.stdout = _bridge_capture["stdout_original"]
+        sys.stderr = _bridge_capture["stderr_original"]
+
+        report = (
+            "# Stream Capture Diagnostic\n\n"
+            "## STDOUT\n```\n" + stdout_text + "\n```\n\n"
+            "## STDERR\n```\n" + stderr_text + "\n```\n"
+        )
+
+        _dual_upload_latest(report)
+
+        print("Capture diagnostic uploaded.")
+        print("STDOUT chars:", len(stdout_text))
+        print("STDERR chars:", len(stderr_text))
+
+    except Exception as e:
+        sys.stdout = _bridge_capture.get("stdout_original", sys.stdout)
+        sys.stderr = _bridge_capture.get("stderr_original", sys.stderr)
+        print("Capture diagnostic failed:", repr(e))
+
+_bridge_capture_hook = True
+
+ip.events.register("pre_run_cell", _bridge_capture_pre)
+ip.events.register("post_run_cell", _bridge_capture_post)
+
+print("Temporary stream capture installed.")
 ```
 
 ## Output

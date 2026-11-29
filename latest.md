@@ -1,315 +1,11 @@
 # Colab Latest Delta
 - Changed cells: 2
-- Previous notebook cells: 18
-- Current notebook cells: 19
-- Output characters: 1740
+- Previous notebook cells: 19
+- Current notebook cells: 20
+- Output characters: 6177
 - Capture method: Notebook snapshot diff
 
-## Cell — Execution 23 (Notebook index: 17)
-
-### Code
-```python
-
-import json
-import copy
-import traceback
-from google.colab import _message
-
-ip = get_ipython()
-
-# ==================================================
-# 1. GỠ CÁC HOOK BRIDGE CŨ
-# ==================================================
-
-for event in ("pre_run_cell", "post_run_cell"):
-    callbacks = list(ip.events.callbacks.get(event, []))
-
-    for callback in callbacks:
-        name = getattr(callback, "__name__", "")
-        if (
-            name == "bridge_pre_capture"
-            or name.startswith("bridge_auto_sync")
-        ):
-            try:
-                ip.events.unregister(event, callback)
-            except (ValueError, KeyError):
-                pass
-
-
-# ==================================================
-# 2. HÀM LẤY NOTEBOOK SNAPSHOT
-# ==================================================
-
-def bridge_get_snapshot():
-    response = _message.blocking_request(
-        "get_ipynb",
-        timeout_sec=30
-    )
-    return response["ipynb"]
-
-
-def bridge_source(cell):
-    source = cell.get("source", "")
-    if isinstance(source, list):
-        return "".join(source)
-    return str(source)
-
-
-def bridge_cell_key(index, cell):
-    # Ưu tiên ID ổn định của cell nếu có
-    cell_id = cell.get("id")
-    if cell_id:
-        return ("id", cell_id)
-
-    # Nếu không có ID, dùng vị trí trong notebook
-    return ("index", index)
-
-
-def bridge_cell_signature(cell):
-    # Chỉ so sánh những dữ liệu thực sự quan trọng
-    payload = {
-        "cell_type": cell.get("cell_type"),
-        "source": bridge_source(cell),
-        "execution_count": cell.get("execution_count"),
-        "outputs": cell.get("outputs", [])
-    }
-
-    return json.dumps(
-        payload,
-        ensure_ascii=False,
-        sort_keys=True,
-        default=str
-    )
-
-
-# ==================================================
-# 3. CHUYỂN OUTPUT NGUYÊN BẢN SANG MARKDOWN
-# ==================================================
-
-def bridge_output_to_text(output):
-    kind = output.get("output_type", "")
-
-    def text_value(value):
-        if isinstance(value, list):
-            return "".join(str(x) for x in value)
-        if value is None:
-            return ""
-        return str(value)
-
-    if kind == "stream":
-        name = output.get("name", "stdout")
-        content = text_value(output.get("text", ""))
-        return f"[{name}]\n{content}"
-
-    if kind == "error":
-        ename = output.get("ename", "Error")
-        evalue = output.get("evalue", "")
-        tb = text_value(output.get("traceback", []))
-
-        return (
-            f"[ERROR: {ename}]\n"
-            f"{evalue}\n\n"
-            f"{tb}"
-        )
-
-    if kind in ("display_data", "execute_result"):
-        data = output.get("data", {})
-        parts = []
-
-        if "text/plain" in data:
-            parts.append(
-                text_value(data["text/plain"])
-            )
-
-        for mime, value in data.items():
-            if mime == "text/html":
-                parts.append(
-                    "[HTML OUTPUT]\n" + text_value(value)
-                )
-            elif mime.startswith("image/"):
-                parts.append(f"[IMAGE OUTPUT: {mime}]")
-            elif mime not in (
-                "text/plain",
-                "text/html"
-            ):
-                parts.append(f"[MIME OUTPUT: {mime}]")
-
-        return "\n".join(parts) or "[Rich output]"
-
-    return f"[OUTPUT TYPE: {kind}]"
-
-
-# ==================================================
-# 4. TẠO LATEST.MD TỪ CÁC CELL THAY ĐỔI
-# ==================================================
-
-def bridge_build_diff_markdown(changed_cells, old_count, new_count):
-    sections = []
-    total_chars = 0
-
-    for item in changed_cells:
-        index = item["index"]
-        cell = item["cell"]
-
-        execution = cell.get("execution_count")
-        source = bridge_source(cell)
-
-        output_parts = [
-            bridge_output_to_text(output)
-            for output in cell.get("outputs", [])
-        ]
-
-        output_text = "\n\n".join(output_parts)
-        total_chars += len(output_text)
-
-        sections.append(
-            f"## Cell — Execution {execution} "
-            f"(Notebook index: {index})\n\n"
-            f"### Code\n"
-            f"```python\n{source}\n```\n\n"
-            f"### Output\n"
-            f"```text\n{output_text or '(No output)'}\n```\n"
-        )
-
-    header = [
-        "# Colab Latest Delta",
-        f"- Changed cells: {len(changed_cells)}",
-        f"- Previous notebook cells: {old_count}",
-        f"- Current notebook cells: {new_count}",
-        f"- Output characters: {total_chars}",
-        "- Capture method: Notebook snapshot diff",
-        "",
-    ]
-
-    return "\n".join(header + sections)
-
-
-# ==================================================
-# 5. KHỞI TẠO BASELINE
-# ==================================================
-
-_bridge_baseline = copy.deepcopy(
-    bridge_get_snapshot()
-)
-
-_bridge_sync_busy = False
-
-
-# ==================================================
-# 6. POST-RUN: SO SÁNH NOTEBOOK MỚI VỚI BASELINE
-# ==================================================
-
-def bridge_auto_sync_diff(result):
-    global _bridge_baseline
-    global _bridge_sync_busy
-
-    if _bridge_sync_busy:
-        return
-
-    _bridge_sync_busy = True
-
-    try:
-        # Lấy snapshot mới sau khi cell chạy
-        current_nb = bridge_get_snapshot()
-
-        old_cells = _bridge_baseline.get("cells", [])
-        new_cells = current_nb.get("cells", [])
-
-        old_map = {}
-
-        for i, cell in enumerate(old_cells):
-            key = bridge_cell_key(i, cell)
-            old_map[key] = bridge_cell_signature(cell)
-
-        changed = []
-
-        for i, cell in enumerate(new_cells):
-            key = bridge_cell_key(i, cell)
-            signature = bridge_cell_signature(cell)
-
-            old_signature = old_map.get(key)
-
-            if old_signature != signature:
-                changed.append({
-                    "index": i,
-                    "cell": copy.deepcopy(cell)
-                })
-
-        # Nếu không có thay đổi thì không upload
-        if not changed:
-            return
-
-        latest = bridge_build_diff_markdown(
-            changed,
-            len(old_cells),
-            len(new_cells)
-        )
-
-        notebook_json = json.dumps(
-            current_nb,
-            ensure_ascii=False,
-            indent=2
-        )
-
-        # Upload delta trước, notebook sau
-        bridge_upload("latest.md", latest)
-
-        bridge_upload(
-            "current_notebook.ipynb",
-            notebook_json
-        )
-
-        # Chỉ cập nhật baseline sau khi upload thành công
-        _bridge_baseline = copy.deepcopy(current_nb)
-
-    except Exception:
-        print("[BRIDGE DIFF ERROR]")
-        traceback.print_exc()
-
-    finally:
-        _bridge_sync_busy = False
-
-
-# ==================================================
-# 7. ĐĂNG KÝ POST-RUN HOOK DUY NHẤT
-# ==================================================
-
-ip.events.register(
-    "post_run_cell",
-    bridge_auto_sync_diff
-)
-
-print("BRIDGE NOTEBOOK DIFF ENABLED")
-print("Old hooks removed.")
-print("Baseline initialized.")
-
-```
-
-### Output
-```text
-[stdout]
-Error in callback <function bridge_pre_capture at 0x7d09c5ae45e0> (for pre_run_cell):
-
-
-[ERROR: TypeError]
-BridgeTee.__init__() missing 1 required positional argument: 'name'
-
-[0;31m---------------------------------------------------------------------------[0m[0;31mTypeError[0m                                 Traceback (most recent call last)[0;32m/tmp/ipykernel_19013/651385580.py[0m in [0;36mbridge_pre_capture[0;34m(info)[0m
-[1;32m     44[0m     }
-[1;32m     45[0m [0;34m[0m[0m
-[0;32m---> 46[0;31m     [0msys[0m[0;34m.[0m[0mstdout[0m [0;34m=[0m [0mBridgeTee[0m[0;34m([0m[0moriginal_stdout[0m[0;34m,[0m [0mstdout_buffer[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
-[0m[1;32m     47[0m     [0msys[0m[0;34m.[0m[0mstderr[0m [0;34m=[0m [0mBridgeTee[0m[0;34m([0m[0moriginal_stderr[0m[0;34m,[0m [0mstderr_buffer[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
-[1;32m     48[0m [0;34m[0m[0m
-[0;31mTypeError[0m: BridgeTee.__init__() missing 1 required positional argument: 'name'
-
-[stdout]
-BRIDGE NOTEBOOK DIFF ENABLED
-Old hooks removed.
-Baseline initialized.
-
-```
-
-## Cell — Execution None (Notebook index: 18)
+## Cell — Execution 24 (Notebook index: 18)
 
 ### Code
 ```python
@@ -330,4 +26,233 @@ DIFF_TEST_ERROR_123
 [1;32m      1[0m [0mprint[0m[0;34m([0m[0;34m"DIFF_TEST_STDOUT"[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
 [0;32m----> 2[0;31m [0;32mraise[0m [0mValueError[0m[0;34m([0m[0;34m"DIFF_TEST_ERROR_123"[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
 [0m[0;31mValueError[0m: DIFF_TEST_ERROR_123
+```
+
+## Cell — Execution None (Notebook index: 19)
+
+### Code
+```python
+import pandas as pd
+from IPython.display import display, HTML
+
+print("STDOUT_TEST")
+
+import sys
+print("STDERR_TEST", file=sys.stderr)
+
+df = pd.DataFrame({
+    "model": ["Bonsai", "Gemma", "Nemotron"],
+    "score": [92, 85, 89]
+})
+
+display(df)
+display(HTML("<h3>HTML_OUTPUT_TEST</h3>"))
+
+result = 42 * 2
+result
+```
+
+### Output
+```text
+[stdout]
+STDOUT_TEST
+
+
+[stderr]
+STDERR_TEST
+
+
+      model  score
+0    Bonsai     92
+1     Gemma     85
+2  Nemotron     89
+[HTML OUTPUT]
+
+  <div id="df-444c10cd-9ab7-4489-b1b9-4856183daf53" class="colab-df-container">
+    <div>
+<style scoped>
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th></th>
+      <th>model</th>
+      <th>score</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th>0</th>
+      <td>Bonsai</td>
+      <td>92</td>
+    </tr>
+    <tr>
+      <th>1</th>
+      <td>Gemma</td>
+      <td>85</td>
+    </tr>
+    <tr>
+      <th>2</th>
+      <td>Nemotron</td>
+      <td>89</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+    <div class="colab-df-buttons">
+
+  <div class="colab-df-container">
+    <button class="colab-df-convert" onclick="convertToInteractive('df-444c10cd-9ab7-4489-b1b9-4856183daf53')"
+            title="Convert this dataframe to an interactive table."
+            style="display:none;">
+
+  <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960">
+    <path d="M120-120v-720h720v720H120Zm60-500h600v-160H180v160Zm220 220h160v-160H400v160Zm0 220h160v-160H400v160ZM180-400h160v-160H180v160Zm440 0h160v-160H620v160ZM180-180h160v-160H180v160Zm440 0h160v-160H620v160Z"/>
+  </svg>
+    </button>
+
+  <style>
+    .colab-df-container {
+      display:flex;
+      gap: 12px;
+    }
+
+    .colab-df-convert {
+      background-color: #E8F0FE;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      display: none;
+      fill: #1967D2;
+      height: 32px;
+      padding: 0 0 0 0;
+      width: 32px;
+    }
+
+    .colab-df-convert:hover {
+      background-color: #E2EBFA;
+      box-shadow: 0px 1px 2px rgba(60, 64, 67, 0.3), 0px 1px 3px 1px rgba(60, 64, 67, 0.15);
+      fill: #174EA6;
+    }
+
+    .colab-df-buttons div {
+      margin-bottom: 4px;
+    }
+
+    [theme=dark] .colab-df-convert {
+      background-color: #3B4455;
+      fill: #D2E3FC;
+    }
+
+    [theme=dark] .colab-df-convert:hover {
+      background-color: #434B5C;
+      box-shadow: 0px 1px 3px 1px rgba(0, 0, 0, 0.15);
+      filter: drop-shadow(0px 1px 2px rgba(0, 0, 0, 0.3));
+      fill: #FFFFFF;
+    }
+  </style>
+
+    <script>
+      const buttonEl =
+        document.querySelector('#df-444c10cd-9ab7-4489-b1b9-4856183daf53 button.colab-df-convert');
+      buttonEl.style.display =
+        google.colab.kernel.accessAllowed ? 'block' : 'none';
+
+      async function convertToInteractive(key) {
+        const element = document.querySelector('#df-444c10cd-9ab7-4489-b1b9-4856183daf53');
+        const dataTable =
+          await google.colab.kernel.invokeFunction('convertToInteractive',
+                                                    [key], {});
+        if (!dataTable) return;
+
+        const docLinkHtml = 'Like what you see? Visit the ' +
+          '<a target="_blank" href=https://colab.research.google.com/notebooks/data_table.ipynb>data table notebook</a>'
+          + ' to learn more about interactive tables.';
+        element.innerHTML = '';
+        dataTable['output_type'] = 'display_data';
+        await google.colab.output.renderOutput(dataTable, element);
+        const docLink = document.createElement('div');
+        docLink.innerHTML = docLinkHtml;
+        element.appendChild(docLink);
+      }
+    </script>
+  </div>
+
+
+  <div id="id_449d2237-eb76-4eab-a432-a93575704634">
+    <style>
+      .colab-df-generate {
+        background-color: #E8F0FE;
+        border: none;
+        border-radius: 50%;
+        cursor: pointer;
+        display: none;
+        fill: #1967D2;
+        height: 32px;
+        padding: 0 0 0 0;
+        width: 32px;
+      }
+
+      .colab-df-generate:hover {
+        background-color: #E2EBFA;
+        box-shadow: 0px 1px 2px rgba(60, 64, 67, 0.3), 0px 1px 3px 1px rgba(60, 64, 67, 0.15);
+        fill: #174EA6;
+      }
+
+      [theme=dark] .colab-df-generate {
+        background-color: #3B4455;
+        fill: #D2E3FC;
+      }
+
+      [theme=dark] .colab-df-generate:hover {
+        background-color: #434B5C;
+        box-shadow: 0px 1px 3px 1px rgba(0, 0, 0, 0.15);
+        filter: drop-shadow(0px 1px 2px rgba(0, 0, 0, 0.3));
+        fill: #FFFFFF;
+      }
+    </style>
+    <button class="colab-df-generate" onclick="generateWithVariable('df')"
+            title="Generate code using this dataframe."
+            style="display:none;">
+
+  <svg xmlns="http://www.w3.org/2000/svg" height="24px"viewBox="0 0 24 24"
+       width="24px">
+    <path d="M7,19H8.4L18.45,9,17,7.55,7,17.6ZM5,21V16.75L18.45,3.32a2,2,0,0,1,2.83,0l1.4,1.43a1.91,1.91,0,0,1,.58,1.4,1.91,1.91,0,0,1-.58,1.4L9.25,21ZM18.45,9,17,7.55Zm-12,3A5.31,5.31,0,0,0,4.9,8.1,5.31,5.31,0,0,0,1,6.5,5.31,5.31,0,0,0,4.9,4.9,5.31,5.31,0,0,0,6.5,1,5.31,5.31,0,0,0,8.1,4.9,5.31,5.31,0,0,0,12,6.5,5.46,5.46,0,0,0,6.5,12Z"/>
+  </svg>
+    </button>
+    <script>
+      (() => {
+      const buttonEl =
+        document.querySelector('#id_449d2237-eb76-4eab-a432-a93575704634 button.colab-df-generate');
+      buttonEl.style.display =
+        google.colab.kernel.accessAllowed ? 'block' : 'none';
+
+      buttonEl.onclick = () => {
+        google.colab.notebook.generateWithVariable('df');
+      }
+      })();
+    </script>
+  </div>
+
+    </div>
+  </div>
+
+[MIME OUTPUT: application/vnd.google.colaboratory.intrinsic+json]
+
+<IPython.core.display.HTML object>
+[HTML OUTPUT]
+<h3>HTML_OUTPUT_TEST</h3>
+
+84
 ```

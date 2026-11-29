@@ -1,8 +1,8 @@
 # Colab Latest Batch
-- Captured cells: 8
+- Captured cells: 9
 - First execution: 2
-- Last execution: 11
-- Output characters: 16394
+- Last execution: 14
+- Output characters: 16497
 
 ## Cell — Execution 2
 
@@ -901,5 +901,31 @@ Size: 48,232 characters
 Commit: a4d2d117bfd3
 ----------------------------------------
 SYNC COMPLETE: 2 / 2
+
+```
+
+## Cell — Execution 14
+
+### Code
+```python
+ip = get_ipython()
+
+# Gỡ hook cũ nếu có, không gây lỗi nếu chưa tồn tại
+try:
+    ip.events.unregister("post_run_cell", bridge_auto_sync)
+except ValueError:
+    pass
+
+# Đăng ký auto-sync
+ip.events.register("post_run_cell", bridge_auto_sync)
+
+print("AUTO-SYNC ENABLED")
+```
+
+### Output
+```text
+AUTO-SYNC ENABLED
+
+[COLAB BRIDGE AUTO-SYNC] OK | Cells: 9 | GitHub commits: 74adaa2307b6, 7a1890a833b9
 
 ```

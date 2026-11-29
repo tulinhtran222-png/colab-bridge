@@ -1,9 +1,9 @@
 # Colab Bridge Snapshot
 
-- Total cells: 2
-- Executed cells: 1
-- Cells with outputs: 2
-- Updated: 2026-11-29 09:49:00
+- Total cells: 6
+- Executed cells: 2
+- Cells with outputs: 3
+- Updated: 2026-11-29 10:19:02
 
 ## Code Cell 1
 
@@ -354,5 +354,134 @@ print("hi")
 hi
 
 [BRIDGE] Post-cell sync triggered
+[BRIDGE] Taking snapshot...
+Total cells: 2
+Code cells: 2
+Executed cells: 1
+Output cells: 2
+[UPLOAD OK] current_notebook.ipynb | HTTP 200
+[UPLOAD OK] latest.md | HTTP 200
+[BRIDGE] Sync complete.
 
+```
+
+## Markdown Cell 3
+
+```markdown
+# Huấn luyện Mô hình Computer Vision (CV) Siêu Nhẹ
+
+Dưới đây là mã nguồn sử dụng **PyTorch** để tải tập dữ liệu **CIFAR-10** và huấn luyện một mô hình phân loại ảnh rất nhẹ (MobileNetV3_Small hoặc một Custom CNN nhỏ).
+```
+
+## Code Cell 4
+
+```python
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import torchvision
+import torchvision.transforms as transforms
+from torchvision.models import mobilenet_v3_small, MobileNet_V3_Small_Weights
+
+# Thiết lập thiết bị chạy (GPU nếu có, không thì CPU)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Đang sử dụng thiết bị: {device}")
+
+# 1. Chuẩn bị dữ liệu (CIFAR-10)
+transform_train = transforms.Compose([
+    transforms.RandomCrop(32, padding=4),
+    transforms.RandomHorizontalFlip(),
+    transforms.ToTensor(),
+    transforms.Normalize((0.4914, 0.4822, 0.4465), (0.2023, 0.1994, 0.2010)),
+])
+
+transform_test = transforms.Compose([
+    transforms.ToTensor(),
+    transforms.Normalize((0.4914, 0.4822, 0.4465), (0.2023, 0.1994, 0.2010)),
+])
+
+trainset = torchvision.datasets.CIFAR10(root='./data', train=True, download=True, transform=transform_train)
+trainloader = torch.utils.data.DataLoader(trainset, batch_size=128, shuffle=True, num_workers=2)
+
+testset = torchvision.datasets.CIFAR10(root='./data', train=False, download=True, transform=transform_test)
+testloader = torch.utils.data.DataLoader(testset, batch_size=100, shuffle=False, num_workers=2)
+
+classes = ('plane', 'car', 'bird', 'cat', 'deer', 'dog', 'frog', 'horse', 'ship', 'truck')
+```
+
+### Output
+```text
+Đang sử dụng thiết bị: cpu
+
+100%|██████████| 170M/170M [24:04<00:00, 118kB/s]
+
+
+[BRIDGE] Post-cell sync triggered
+
+```
+
+## Markdown Cell 5
+
+```markdown
+### Định nghĩa mô hình nhẹ và thiết lập vòng lặp huấn luyện
+```
+
+## Code Cell 6
+
+```python
+# 2. Khởi tạo mô hình nhẹ (MobileNetV3-Small tinh chỉnh cho CIFAR-10)
+# Vì ảnh CIFAR-10 chỉ có kích thước 32x32, chúng ta sẽ điều chỉnh lớp đầu tiên hoặc sử dụng trực tiếp bản pre-trained để học nhanh hơn.
+model = mobilenet_v3_small(weights=MobileNet_V3_Small_Weights.DEFAULT)
+# Thay đổi số lượng class đầu ra phù hợp với CIFAR-10 (10 classes)
+model.classifier[3] = nn.Linear(model.classifier[3].in_features, 10)
+model = model.to(device)
+
+criterion = nn.CrossEntropyLoss()
+optimizer = optim.AdamW(model.parameters(), lr=0.001, weight_decay=1e-4)
+scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=10)
+
+# 3. Hàm Huấn luyện
+def train(epoch):
+    model.train()
+    running_loss = 0.0
+    correct = 0
+    total = 0
+    for batch_idx, (inputs, targets) in enumerate(trainloader):
+        inputs, targets = inputs.to(device), targets.to(device)
+        optimizer.zero_grad()
+        outputs = model(inputs)
+        loss = criterion(outputs, targets)
+        loss.backward()
+        optimizer.step()
+
+        running_loss += loss.item()
+        _, predicted = outputs.max(1)
+        total += targets.size(0)
+        correct += predicted.eq(targets).sum().item()
+
+    acc = 100. * correct / total
+    print(f"Epoch {epoch+1} | Loss: {running_loss/(batch_idx+1):.4f} | Train Acc: {acc:.2f}%")
+
+# 4. Hàm Đánh giá
+def test():
+    model.eval()
+    correct = 0
+    total = 0
+    with torch.no_grad():
+        for inputs, targets in testloader:
+            inputs, targets = inputs.to(device), targets.to(device)
+            outputs = model(inputs)
+            _, predicted = outputs.max(1)
+            total += targets.size(0)
+            correct += predicted.eq(targets).sum().item()
+
+    acc = 100. * correct / total
+    print(f"Test Accuracy: {acc:.2f}%")
+    return acc
+
+# Chạy thử nghiệm trong 5 epochs ngắn gọn
+for epoch in range(5):
+    train(epoch)
+    test()
+    scheduler.step()
 ```

@@ -1,9 +1,9 @@
 # Colab Bridge Snapshot
 
-- Total cells: 2
-- Executed cells: 1
-- Cells with outputs: 2
-- Updated: 2026-11-29 09:39:07
+- Total cells: 3
+- Executed cells: 2
+- Cells with outputs: 3
+- Updated: 2026-11-29 09:40:46
 
 ## Code Cell 1
 
@@ -356,6 +356,82 @@ x
 BRIDGE TEST V3
 
 12345
+
+[BRIDGE] Post-cell sync triggered
+[BRIDGE] Taking snapshot...
+Total cells: 2
+Code cells: 2
+Executed cells: 1
+Output cells: 2
+[UPLOAD OK] current_notebook.ipynb | HTTP 200
+[UPLOAD OK] latest.md | HTTP 200
+[BRIDGE] Sync complete.
+
+```
+
+## Code Cell 3
+
+```python
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score
+
+# Load dataset
+X, y = load_iris(return_X=True)
+
+# Split data
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# Train
+model = RandomForestClassifier(n_estimators=100, random_state=42)
+model.fit(X_train, y_train)
+
+# Evaluate
+pred = model.predict(X_test)
+
+print("Training complete")
+print("Train samples:", len(X_train))
+print("Test samples:", len(X_test))
+print("Accuracy:", accuracy_score(y_test, pred))
+print("Model:", model)
+```
+
+### Output
+```text
+ERROR: [0;31m---------------------------------------------------------------------------[0m
+[0;31mTypeError[0m                                 Traceback (most recent call last)
+[0;32m/tmp/ipykernel_1904/1123353179.py[0m in [0;36m<cell line: 0>[0;34m()[0m
+[1;32m      5[0m [0;34m[0m[0m
+[1;32m      6[0m [0;31m# Load dataset[0m[0;34m[0m[0;34m[0m[0m
+[0;32m----> 7[0;31m [0mX[0m[0;34m,[0m [0my[0m [0;34m=[0m [0mload_iris[0m[0;34m([0m[0mreturn_X[0m[0;34m=[0m[0;32mTrue[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
+[0m[1;32m      8[0m [0;34m[0m[0m
+[1;32m      9[0m [0;31m# Split data[0m[0;34m[0m[0;34m[0m[0m
+
+[0;32m/usr/local/lib/python3.13/dist-packages/sklearn/utils/_param_validation.py[0m in [0;36mwrapper[0;34m(*args, **kwargs)[0m
+[1;32m    192[0m [0;34m[0m[0m
+[1;32m    193[0m             [0;31m# Map *args/**kwargs to the function signature[0m[0;34m[0m[0;34m[0m[0m
+[0;32m--> 194[0;31m             [0mparams[0m [0;34m=[0m [0mfunc_sig[0m[0;34m.[0m[0mbind[0m[0;34m([0m[0;34m*[0m[0margs[0m[0;34m,[0m [0;34m**[0m[0mkwargs[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
+[0m[1;32m    195[0m             [0mparams[0m[0;34m.[0m[0mapply_defaults[0m[0;34m([0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
+[1;32m    196[0m [0;34m[0m[0m
+
+[0;32m/usr/lib/python3.13/inspect.py[0m in [0;36mbind[0;34m(self, *args, **kwargs)[0m
+[1;32m   3314[0m         [0;32mif[0m [0mthe[0m [0mpassed[0m [0marguments[0m [0mcan[0m [0;32mnot[0m [0mbe[0m [0mbound[0m[0;34m.[0m[0;34m[0m[0;34m[0m[0m
+[1;32m   3315[0m         """
+[0;32m-> 3316[0;31m         [0;32mreturn[0m [0mself[0m[0;34m.[0m[0m_bind[0m[0;34m([0m[0margs[0m[0;34m,[0m [0mkwargs[0m[0;34m)[0m[0;34m[0m[0;34m[0m[0m
+[0m[1;32m   3317[0m [0;34m[0m[0m
+[1;32m   3318[0m     [0;32mdef[0m [0mbind_partial[0m[0;34m([0m[0mself[0m[0;34m,[0m [0;34m/[0m[0;34m,[0m [0;34m*[0m[0margs[0m[0;34m,[0m [0;34m**[0m[0mkwargs[0m[0;34m)[0m[0;34m:[0m[0;34m[0m[0;34m[0m[0m
+
+[0;32m/usr/lib/python3.13/inspect.py[0m in [0;36m_bind[0;34m(self, args, kwargs, partial)[0m
+[1;32m   3303[0m                 )
+[1;32m   3304[0m             [0;32melse[0m[0;34m:[0m[0;34m[0m[0;34m[0m[0m
+[0;32m-> 3305[0;31m                 raise TypeError(
+[0m[1;32m   3306[0m                     'got an unexpected keyword argument {arg!r}'.format(
+[1;32m   3307[0m                         arg=next(iter(kwargs))))
+
+[0;31mTypeError[0m: got an unexpected keyword argument 'return_X'
 
 [BRIDGE] Post-cell sync triggered
 

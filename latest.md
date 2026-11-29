@@ -1,9 +1,9 @@
 # Colab Bridge Snapshot
 
-- Total cells: 1
-- Executed cells: 0
-- Cells with outputs: 1
-- Updated: 2026-11-29 09:48:07
+- Total cells: 2
+- Executed cells: 1
+- Cells with outputs: 2
+- Updated: 2026-11-29 09:49:00
 
 ## Code Cell 1
 
@@ -330,6 +330,28 @@ COLAB BRIDGE V3 INSTALLED
 Snapshot-first mode
 execution_count is NOT required
 Hook installed: post_run_cell
+
+[BRIDGE] Post-cell sync triggered
+[BRIDGE] Taking snapshot...
+Total cells: 1
+Code cells: 1
+Executed cells: 0
+Output cells: 1
+[UPLOAD OK] current_notebook.ipynb | HTTP 200
+[UPLOAD OK] latest.md | HTTP 200
+[BRIDGE] Sync complete.
+
+```
+
+## Code Cell 2
+
+```python
+print("hi")
+```
+
+### Output
+```text
+hi
 
 [BRIDGE] Post-cell sync triggered
 
